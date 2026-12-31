@@ -34,6 +34,12 @@ export async function createActivity(_input: unknown) {
   if (!user || !team) {
     throw httpError(404, 'User or team not found');
   }
+  const userIdInTeam = user._id.toString();
+  const teamIdForUser = user.team?.toString();
+  const teamListsUser = team.members.some((member) => member.toString() === userIdInTeam);
+  if (teamIdForUser !== team._id.toString() || !teamListsUser) {
+    throw httpError(400, 'User does not belong to team');
+  }
 
   return Activity.create({
     user: user._id,
@@ -71,7 +77,18 @@ export async function createTeam(_input: unknown) {
     throw httpError(404, 'One or more team members were not found');
   }
 
-  return Team.create({ name, mascot, members: memberIds });
+  const team = await Team.create({ name, mascot, members: memberIds });
+  if (memberIds.length > 0) {
+    await Team.updateMany(
+      { _id: { $ne: team._id }, members: { $in: memberIds } },
+      { $pull: { members: { $in: memberIds } } },
+    );
+    await User.updateMany(
+      { _id: { $in: memberIds } },
+      { $set: { team: team._id } },
+    );
+  }
+  return team;
 }
 
 export async function getLeaderboard() {
